@@ -1,6 +1,7 @@
 package com.somu.reelcounter
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -64,6 +65,12 @@ class MainActivity : Activity() {
             setOnCheckedChangeListener { _, v -> change(v) }
         })
 
+    private fun confirm(title: String, message: String, yes: () -> Unit) {
+        AlertDialog.Builder(this).setTitle(title).setMessage(message)
+            .setPositiveButton("Yes") { _, _ -> yes(); render() }
+            .setNegativeButton("Cancel", null).show()
+    }
+
     private fun render() {
         val y = scroll?.scrollY ?: 0
         box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(40, 32, 40, 64) }
@@ -101,11 +108,15 @@ class MainActivity : Activity() {
         button(if (on) "● Counter is active" else "Turn on counter", if (on) 0xFF15803D.toInt() else 0xFFDC2626.toInt()) {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
+        master()
         button("Focus mode: block Reels for 30 min") {
+            s.enabled = true
             s.focusUntil = System.currentTimeMillis() + 1_800_000
             Toast.makeText(this, "Focus mode on", Toast.LENGTH_SHORT).show()
+            render()
         }
-        if (!s.strict) button("End break / focus") { s.breakUntil = 0L; s.focusUntil = 0L }
+        if (!s.strict) button("End break / focus") { s.breakUntil = 0L; s.focusUntil = 0L
+            Toast.makeText(this, "Break and focus ended", Toast.LENGTH_SHORT).show() }
         val tips = listOf("Drink some water.", "Stretch for one minute.", "Text a friend instead.",
             "Read one page of a book.", "Look at something far away.")
         card("Instead of scrolling" to 14f, tips[LocalDate.now().dayOfYear % tips.size] to 18f)
@@ -127,9 +138,52 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun master() {
+        if (s.enabled) button("Turn OFF all limits and modes", 0xFFDC2626.toInt()) {
+            confirm("Turn everything off?", "Reels will be counted but never blocked, including strict mode.") {
+                s.enabled = false; s.strict = false; s.breakUntil = 0L; s.focusUntil = 0L
+            }
+        } else {
+            card("All limits are OFF. Reels are only counted." to 16f)
+            button("Turn limits ON", 0xFF15803D.toInt()) { s.enabled = true; s.warned = 0; render() }
+        }
+    }
+
+    private fun templateList() {
+        text("My templates", 20f)
+        val all = s.templates()
+        val names = all.keys().asSequence().toList().sorted()
+        if (names.isEmpty()) text("None yet. Set limits below, then tap Save as template.", 14f)
+        names.forEach { n ->
+            val a = all.getJSONArray(n)
+            button("Use $n: ${a.getInt(0)} a day, ${a.getInt(1)} a session") {
+                s.applyTemplate(n); Toast.makeText(this, "$n is on", Toast.LENGTH_SHORT).show(); render()
+            }
+            button("Delete $n", 0xFF1E1A38.toInt()) {
+                confirm("Delete $n?", "This template will be removed.") { s.deleteTemplate(n) }
+            }
+        }
+    }
+
+    private fun askName() {
+        val input = EditText(this).apply { hint = "Name, e.g. Study day"; isSingleLine = true }
+        AlertDialog.Builder(this).setTitle("Save as template").setView(input)
+            .setPositiveButton("Save") { _, _ ->
+                val name = input.text.toString().trim()
+                if (name.isEmpty()) Toast.makeText(this, "Not saved: enter a name", Toast.LENGTH_SHORT).show()
+                else { s.saveTemplate(name); render() }
+            }.setNegativeButton("Cancel", null).show()
+    }
+
     private fun limits() {
-        if (s.strict) card("Strict mode is on until midnight" to 16f)
-        else listOf(Triple("Chill", 150, 50), Triple("Balanced", 60, 25), Triple("Monk", 20, 10)).forEach { (n, d, se) ->
+        master()
+        if (!s.strict) templateList()
+        if (s.strict) {
+            card("Strict mode is on until midnight" to 16f)
+            button("Turn off strict mode", 0xFFDC2626.toInt()) {
+                confirm("Turn off strict mode?", "You will be able to loosen your limits again.") { s.strict = false }
+            }
+        } else listOf(Triple("Chill", 150, 50), Triple("Balanced", 60, 25), Triple("Monk", 20, 10)).forEach { (n, d, se) ->
             button("$n: $d a day, $se a session") { s.dailyLimit = d; s.sessionLimit = se; s.warned = 0; render() }
         }
         val daily = number("Daily reel limit", s.dailyLimit)
@@ -139,7 +193,7 @@ class MainActivity : Activity() {
         val pause = number("Breathing pause every N reels (0 = off)", s.pauseEvery)
         val from = number("Quiet hours start (0-23)", s.quietFrom)
         val to = number("Quiet hours end (same as start = off)", s.quietTo)
-        button("Save") {
+        fun save() {
             fun read(e: EditText, old: Int, range: IntRange) = e.text.toString().toIntOrNull()?.coerceIn(range) ?: old
             fun limit(e: EditText, old: Int) = read(e, old, 1..10000).let { if (s.strict) minOf(it, old) else it }
             s.dailyLimit = limit(daily, s.dailyLimit)
@@ -153,14 +207,17 @@ class MainActivity : Activity() {
                 s.quietTo = read(to, s.quietTo, 0..23)
             }
             s.warned = 0
-            Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show()
-            render()
         }
+        button("Save limits") { save(); Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show(); render() }
+        if (!s.strict) button("Save as template") { save(); askName() }
         toggle("Floating brain", s.overlay) { s.overlay = it }
         if (!s.strict) {
             toggle("Block Reels at limit", s.block) { s.block = it }
             button("Turn on strict mode for today", 0xFFDC2626.toInt()) {
-                s.strict = true; s.block = true; s.extra = 0; render()
+                s.enabled = true; s.strict = true; s.block = true; s.extra = 0; render()
+            }
+            button("Reset today's count", 0xFF1E1A38.toInt()) {
+                confirm("Reset today?", "Today's reels and watch time go back to zero.") { s.resetToday() }
             }
         }
     }

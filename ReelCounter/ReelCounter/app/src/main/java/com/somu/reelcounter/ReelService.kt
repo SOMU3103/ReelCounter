@@ -75,6 +75,7 @@ class ReelService : AccessibilityService() {
         session++
         val limit = store.dailyLimit + store.extra
         val n = store.count()
+        if (!store.enabled) { session = 0; return }
         if (store.pauseEvery > 0 && n % store.pauseEvery == 0 && n < limit) pendingPause = true
         if (n >= limit && store.warned < 2) { store.warned = 2; banner("That was your last reel for today") }
         else if (n >= limit * 8 / 10 && store.warned < 1) { store.warned = 1; banner("Only ${limit - n} reels left today") }
@@ -82,6 +83,7 @@ class ReelService : AccessibilityService() {
     }
 
     private fun check(now: Long) {
+        if (!store.enabled) { session = 0; pendingPause = false; hideCard(); hideBanner(); return }
         if (session > store.sessionLimit) {
             store.breakUntil = now + store.cooldown * 60_000L
             session = 0

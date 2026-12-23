@@ -12,7 +12,14 @@ class Store(c: Context) {
 
     fun count(ago: Long = 0) = get("count_" + day(ago))
     fun seconds(ago: Long = 0) = get("sec_" + day(ago))
-    fun addReel() = set("count_" + day(), count() + 1)
+    fun addReel() {
+        set("count_" + day(), count() + 1)
+        set("lim_" + day(), dailyLimit)
+    }
+    fun resetToday() {
+        listOf("count_", "sec_", "extra_", "warn_").forEach { set(it + day(), 0) }
+        breakUntil = 0L
+    }
     fun addSeconds(s: Int) = set("sec_" + day(), seconds() + s)
 
     var dailyLimit get() = get("daily", 100); set(v) = set("daily", v)
@@ -25,6 +32,21 @@ class Store(c: Context) {
     var quietTo get() = get("qto", 0); set(v) = set("qto", v)
     var strict get() = get("strict_" + day()) == 1; set(v) = set("strict_" + day(), if (v) 1 else 0)
 
+    // master switch: off = count only, never warn or block
+    var enabled get() = get("enabled", 1) == 1; set(v) = set("enabled", if (v) 1 else 0)
+
+    fun templates() = org.json.JSONObject(p.getString("templates", "{}") ?: "{}")
+    private fun write(t: org.json.JSONObject) = p.edit().putString("templates", t.toString()).apply()
+    fun saveTemplate(name: String) = write(templates().put(name, org.json.JSONArray(listOf(
+        dailyLimit, sessionLimit, minuteLimit, cooldown, pauseEvery, quietFrom, quietTo, if (block) 1 else 0))))
+    fun applyTemplate(name: String) {
+        val a = templates().getJSONArray(name)
+        dailyLimit = a.getInt(0); sessionLimit = a.getInt(1); minuteLimit = a.getInt(2); cooldown = a.getInt(3)
+        pauseEvery = a.getInt(4); quietFrom = a.getInt(5); quietTo = a.getInt(6); block = a.getInt(7) == 1
+        warned = 0; breakUntil = 0L; enabled = true
+    }
+    fun deleteTemplate(name: String) = write(templates().apply { remove(name) })
+
     fun isQuiet(): Boolean {
         val h = java.time.LocalTime.now().hour
         return if (quietFrom <= quietTo) h >= quietFrom && h < quietTo
@@ -34,7 +56,7 @@ class Store(c: Context) {
     // past days in a row that were used and stayed within the daily limit
     fun streak(): Int {
         var n = 0
-        while (n < 365 && count(n + 1L) in 1..dailyLimit) n++
+        while (n < 365 && count(n + 1L) in 1..get("lim_" + day(n + 1L), dailyLimit)) n++
         return n
     }
     var breakUntil get() = p.getLong("break", 0L); set(v) = p.edit().putLong("break", v).apply()
