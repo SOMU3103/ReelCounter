@@ -33,6 +33,7 @@ class ReelService : AccessibilityService() {
     private var carry = 0L
     private var inReels = false
     private var snoozeUntil = 0L
+    private var pendingPause = false
     private var badgeX = 0
     private var badgeY = 300
 
@@ -74,6 +75,7 @@ class ReelService : AccessibilityService() {
         session++
         val limit = store.dailyLimit + store.extra
         val n = store.count()
+        if (store.pauseEvery > 0 && n % store.pauseEvery == 0 && n < limit) pendingPause = true
         if (n >= limit && store.warned < 2) { store.warned = 2; banner("That was your last reel for today") }
         else if (n >= limit * 8 / 10 && store.warned < 1) { store.warned = 1; banner("Only ${limit - n} reels left today") }
         else if (session == store.sessionLimit - 3) banner("3 reels left before your break")
@@ -91,10 +93,12 @@ class ReelService : AccessibilityService() {
             now < store.breakUntil -> "Session limit hit. Break: ${(store.breakUntil - now) / 60_000 + 1} min left"
             store.count() > store.dailyLimit + store.extra -> "Daily reel limit crossed"
             store.seconds() >= store.minuteLimit * 60 -> "Daily time limit reached"
-            else -> return
+            else -> null
         }
-        if (!store.block && now < snoozeUntil) return
-        showCard(reason)
+        if (reason == null) {
+            if (pendingPause) showCard("Take a breath. Still want to watch?", true)
+        } else if (store.block || now >= snoozeUntil) showCard(reason, false)
+        pendingPause = false
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -111,14 +115,14 @@ class ReelService : AccessibilityService() {
     private fun pill(color: Int) = GradientDrawable().apply { setColor(color); cornerRadius = dp(24).toFloat() }
 
     // full screen warning: nothing is closed until the user taps
-    private fun showCard(reason: String) {
+    private fun showCard(reason: String, pause: Boolean) {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(dp(32), dp(32), dp(32), dp(32))
             setBackgroundColor(0xF2120F24.toInt())
         }
-        box.addView(BrainView(this).apply { level = 1f }, dp(220), dp(220))
+        box.addView(BrainView(this).apply { level = if (pause) store.rot() else 1f }, dp(220), dp(220))
         box.addView(text(reason, 22f))
         box.addView(text("You watched ${store.count()} reels today", 15f))
         fun button(t: String, run: () -> Unit) = box.addView(Button(this).apply {
@@ -127,7 +131,14 @@ class ReelService : AccessibilityService() {
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
 
         button("Leave Reels") { hideCard(); performGlobalAction(GLOBAL_ACTION_BACK) }
-        if (!store.block) button("Remind me in 5 min") {
+        if (pause) {
+            button("Continue") { hideCard() }
+            val go = box.getChildAt(box.childCount - 1) as Button
+            go.isEnabled = false
+            go.text = "Breathe for 5 seconds..."
+            handler.postDelayed({ go.isEnabled = true; go.text = "Continue" }, 5000)
+        }
+        if (!pause && !store.block) button("Remind me in 5 min") {
             snoozeUntil = System.currentTimeMillis() + 300_000; hideCard()
         }
         if (!store.strict && reason.startsWith("Daily reel")) button("Give me 5 more") {
@@ -165,7 +176,7 @@ class ReelService : AccessibilityService() {
             box.setOnTouchListener { _, m ->
                 if (m.action == MotionEvent.ACTION_DOWN) { downX = m.rawX + lp.x; downY = m.rawY - lp.y }
                 if (m.action == MotionEvent.ACTION_MOVE) {
-                    lp.x = (downX - m.rawX).toInt(); lp.y = (m.rawY - downY).toInt()
+                    lp.x = (downX - m.rawX).toInt().coerceAtLeast(0); lp.y = (m.rawY - downY).toInt().coerceAtLeast(0)
                     badgeX = lp.x; badgeY = lp.y
                     wm.updateViewLayout(box, lp)
                 }
@@ -181,7 +192,7 @@ class ReelService : AccessibilityService() {
     private fun hideBadge() { badge?.let { wm.removeView(it) }; badge = null }
     private fun hideCard() { card?.let { wm.removeView(it) }; card = null }
     private fun hideBanner() { banner?.let { wm.removeView(it) }; banner = null }
-    private fun leave() { inReels = false; hideBadge(); hideCard(); hideBanner() }
+    private fun leave() { inReels = false; pendingPause = false; hideBadge(); hideCard(); hideBanner() }
     override fun onInterrupt() {}
     override fun onDestroy() { leave(); super.onDestroy() }
 }

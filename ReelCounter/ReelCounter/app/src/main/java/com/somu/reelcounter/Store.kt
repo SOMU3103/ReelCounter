@@ -50,5 +50,7 @@ class Store(c: Context) {
         rot() < 1f -> "Brain is melting"
         else -> "Fully fried. Go outside!"
     }
+    var pauseEvery get() = get("pause", 20); set(v) = set("pause", v)
+    fun total() = (0L..364L).sumOf { count(it) }
     var extra get() = get("extra_" + day()); set(v) = set("extra_" + day(), v)
 }
