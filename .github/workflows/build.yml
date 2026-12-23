@@ -13,7 +13,8 @@ jobs:
         with:
           gradle-version: "8.7"
       - run: gradle assembleDebug
+        working-directory: ReelCounter/ReelCounter
       - uses: actions/upload-artifact@v4
         with:
           name: ReelCounter-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: ReelCounter/ReelCounter/app/build/outputs/apk/debug/app-debug.apk
