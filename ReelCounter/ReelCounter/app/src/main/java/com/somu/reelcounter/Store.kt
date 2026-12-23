@@ -39,6 +39,8 @@ class Store(c: Context) {
     private fun write(t: org.json.JSONObject) = p.edit().putString("templates", t.toString()).apply()
     fun saveTemplate(name: String) = write(templates().put(name, org.json.JSONArray(listOf(
         dailyLimit, sessionLimit, minuteLimit, cooldown, pauseEvery, quietFrom, quietTo, if (block) 1 else 0))))
+    fun putTemplate(old: String, name: String, values: List<Int>) =
+        write(templates().apply { remove(old); put(name, org.json.JSONArray(values)) })
     fun applyTemplate(name: String) {
         val a = templates().getJSONArray(name)
         dailyLimit = a.getInt(0); sessionLimit = a.getInt(1); minuteLimit = a.getInt(2); cooldown = a.getInt(3)

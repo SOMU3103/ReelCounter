@@ -25,7 +25,8 @@ class MainActivity : Activity() {
         render()
     }
 
-    private fun round(color: Int) = GradientDrawable().apply { setColor(color); cornerRadius = 48f }
+    private fun round(color: Int) = GradientDrawable().apply { setColor(color); cornerRadius = 14 * resources.displayMetrics.density }
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     private fun text(t: String, size: Float = 16f, to: LinearLayout = box) =
         to.addView(TextView(this).apply {
@@ -46,24 +47,33 @@ class MainActivity : Activity() {
     private fun button(t: String, color: Int = 0xFF7C5CFF.toInt(), run: () -> Unit) =
         box.addView(Button(this).apply {
             text = t; isAllCaps = false; setTextColor(-1); background = round(color)
+            textSize = 15f; stateListAnimator = null
             setOnClickListener { run() }
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 24 })
+        }, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(10) })
 
     private fun number(label: String, value: Int): EditText {
-        text(label, 14f)
-        return EditText(this).apply {
+        val row = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            background = round(0xFF1E1A38.toInt()); setPadding(dp(16), dp(8), dp(8), dp(8))
+        }
+        row.addView(TextView(this).apply { text = label; textSize = 14f; setTextColor(-1) },
+            LinearLayout.LayoutParams(0, -2, 1f))
+        val field = EditText(this).apply {
             inputType = InputType.TYPE_CLASS_NUMBER
             setText(value.toString()); setTextColor(-1); gravity = Gravity.CENTER
-            background = round(0xFF221E3D.toInt()); setPadding(32, 24, 32, 24)
-            box.addView(this)
+            background = round(0xFF2A2550.toInt())
         }
+        row.addView(field, LinearLayout.LayoutParams(dp(80), dp(44)))
+        box.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        return field
     }
 
     private fun toggle(t: String, on: Boolean, change: (Boolean) -> Unit) =
         box.addView(Switch(this).apply {
-            text = t; isChecked = on; setTextColor(-1); setPadding(8, 28, 8, 28)
+            text = t; isChecked = on; setTextColor(-1); background = round(0xFF1E1A38.toInt())
+            setPadding(dp(16), dp(14), dp(12), dp(14))
             setOnCheckedChangeListener { _, v -> change(v) }
-        })
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
 
     private fun confirm(title: String, message: String, yes: () -> Unit) {
         AlertDialog.Builder(this).setTitle(title).setMessage(message)
@@ -74,15 +84,15 @@ class MainActivity : Activity() {
     private fun render() {
         val y = scroll?.scrollY ?: 0
         box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(40, 32, 40, 64) }
-        when (tab) { 0 -> home(); 1 -> stats(); else -> limits() }
+        when (tab) { 0 -> home(); 1 -> stats(); 2 -> limits(); else -> templates() }
         val view = ScrollView(this).apply { addView(box) }
         scroll = view
         val bar = LinearLayout(this)
-        listOf("Home", "Stats", "Limits").forEachIndexed { i, name ->
+        listOf("Home", "Stats", "Limits", "Templates").forEachIndexed { i, name ->
             bar.addView(Button(this).apply {
-                text = name; isAllCaps = false; setTextColor(-1)
+                text = name; isAllCaps = false; setTextColor(-1); textSize = 12f; setPadding(0, 0, 0, 0)
                 background = round(if (i == tab) 0xFF7C5CFF.toInt() else 0xFF1E1A38.toInt())
-                setOnClickListener { tab = i; scroll = null; render() }
+                setOnClickListener { tab = i; editing = null; scroll = null; render() }
             }, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(8, 8, 8, 8) })
         }
         setContentView(LinearLayout(this).apply {
@@ -149,35 +159,81 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun templateList() {
-        text("My templates", 20f)
+    private var editing: String? = null // null = list, "" = new template
+
+    private fun open(name: String?) { editing = name; scroll = null; render() }
+
+    private fun use(name: String) {
+        if (s.strict) Toast.makeText(this, "Turn off strict mode first", Toast.LENGTH_SHORT).show()
+        else { s.applyTemplate(name); Toast.makeText(this, "$name is on", Toast.LENGTH_SHORT).show(); render() }
+    }
+
+    // scrollable list, opened from the Limits tab
+    private fun pickTemplate() {
+        val names = s.templates().keys().asSequence().toList().sorted()
+        if (names.isEmpty()) { tab = 3; open(""); return }
+        AlertDialog.Builder(this).setTitle("Select a template")
+            .setItems(names.toTypedArray()) { _, i -> use(names[i]) }
+            .setNegativeButton("Cancel", null).show()
+    }
+
+    private fun templates() {
+        editing?.let { editor(it); return }
+        text("My templates", 24f)
+        button("+ Create template", 0xFF15803D.toInt()) { open("") }
         val all = s.templates()
-        val names = all.keys().asSequence().toList().sorted()
-        if (names.isEmpty()) text("None yet. Set limits below, then tap Save as template.", 14f)
-        names.forEach { n ->
+        all.keys().asSequence().toList().sorted().forEach { n ->
             val a = all.getJSONArray(n)
-            button("Use $n: ${a.getInt(0)} a day, ${a.getInt(1)} a session") {
-                s.applyTemplate(n); Toast.makeText(this, "$n is on", Toast.LENGTH_SHORT).show(); render()
-            }
-            button("Delete $n", 0xFF1E1A38.toInt()) {
+            card(n to 20f, "${a.getInt(0)} reels a day  •  ${a.getInt(1)} a session  •  ${a.getInt(2)} min" to 14f)
+            val row = LinearLayout(this)
+            fun action(t: String, color: Int, run: () -> Unit) = row.addView(Button(this).apply {
+                text = t; isAllCaps = false; setTextColor(-1); background = round(color); stateListAnimator = null
+                setOnClickListener { run() }
+            }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { setMargins(dp(4), dp(4), dp(4), dp(4)) })
+            action("Use", 0xFF7C5CFF.toInt()) { use(n) }
+            action("Edit", 0xFF2A2550.toInt()) { open(n) }
+            action("Delete", 0xFFDC2626.toInt()) {
                 confirm("Delete $n?", "This template will be removed.") { s.deleteTemplate(n) }
             }
+            (box.getChildAt(box.childCount - 1) as LinearLayout).addView(row)
         }
     }
 
-    private fun askName() {
-        val input = EditText(this).apply { hint = "Name, e.g. Study day"; isSingleLine = true }
-        AlertDialog.Builder(this).setTitle("Save as template").setView(input)
-            .setPositiveButton("Save") { _, _ ->
-                val name = input.text.toString().trim()
-                if (name.isEmpty()) Toast.makeText(this, "Not saved: enter a name", Toast.LENGTH_SHORT).show()
-                else { s.saveTemplate(name); render() }
-            }.setNegativeButton("Cancel", null).show()
+    private fun editor(old: String) {
+        val v = if (old.isEmpty()) listOf(60, 25, 60, 10, 20, 0, 0, 1)
+            else s.templates().getJSONArray(old).let { a -> List(8) { a.getInt(it) } }
+        text(if (old.isEmpty()) "New template" else "Edit template", 24f)
+        text("Template name", 14f)
+        val name = EditText(this).apply {
+            setText(old); isSingleLine = true; setTextColor(-1); gravity = Gravity.CENTER
+            background = round(0xFF221E3D.toInt()); setPadding(32, 24, 32, 24)
+            box.addView(this)
+        }
+        val labels = listOf("Daily reel limit", "Reels per session", "Daily minutes limit",
+            "Break after a session (minutes)", "Breathing pause every N reels (0 = off)",
+            "Quiet hours start (0-23)", "Quiet hours end (same as start = off)")
+        val ranges = listOf(1..10000, 1..10000, 1..10000, 0..240, 0..1000, 0..23, 0..23)
+        val fields = labels.mapIndexed { i, label -> number(label, v[i]) }
+        var block = v[7] == 1
+        toggle("Block Reels at limit", block) { block = it }
+        button("Save template", 0xFF15803D.toInt()) {
+            val n = name.text.toString().trim()
+            if (n.isEmpty()) Toast.makeText(this, "Enter a name", Toast.LENGTH_SHORT).show()
+            else if (n != old && s.templates().has(n)) Toast.makeText(this, "That name is already used", Toast.LENGTH_SHORT).show()
+            else {
+                val values = fields.mapIndexed { i, e -> e.text.toString().toIntOrNull()?.coerceIn(ranges[i]) ?: v[i] }
+                s.putTemplate(old, n, values + if (block) 1 else 0)
+                Toast.makeText(this, "Template saved. Tap Use to apply it", Toast.LENGTH_SHORT).show()
+                open(null)
+            }
+        }
+        button("Cancel", 0xFF1E1A38.toInt()) { open(null) }
     }
 
     private fun limits() {
+        text("Your limits", 24f)
         master()
-        if (!s.strict) templateList()
+        button("Templates ▾") { pickTemplate() }
         if (s.strict) {
             card("Strict mode is on until midnight" to 16f)
             button("Turn off strict mode", 0xFFDC2626.toInt()) {
@@ -209,7 +265,6 @@ class MainActivity : Activity() {
             s.warned = 0
         }
         button("Save limits") { save(); Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show(); render() }
-        if (!s.strict) button("Save as template") { save(); askName() }
         toggle("Floating brain", s.overlay) { s.overlay = it }
         if (!s.strict) {
             toggle("Block Reels at limit", s.block) { s.block = it }
