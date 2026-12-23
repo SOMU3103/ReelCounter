@@ -1,0 +1,167 @@
+package com.somu.reelcounter
+
+import android.app.Activity
+import android.content.Intent
+import android.graphics.drawable.GradientDrawable
+import android.os.Bundle
+import android.provider.Settings
+import android.text.InputType
+import android.view.Gravity
+import android.widget.*
+import java.time.LocalDate
+
+class MainActivity : Activity() {
+    private var tab = 0
+    private var scroll: ScrollView? = null
+    private lateinit var s: Store
+    private lateinit var box: LinearLayout
+
+    override fun onResume() {
+        super.onResume()
+        s = Store(this)
+        window.statusBarColor = 0xFF120F24.toInt()
+        window.navigationBarColor = 0xFF120F24.toInt()
+        render()
+    }
+
+    private fun round(color: Int) = GradientDrawable().apply { setColor(color); cornerRadius = 48f }
+
+    private fun text(t: String, size: Float = 16f, to: LinearLayout = box) =
+        to.addView(TextView(this).apply {
+            text = t; textSize = size; setTextColor(-1); gravity = Gravity.CENTER
+            setPadding(12, 12, 12, 12)
+        })
+
+    private fun card(vararg lines: Pair<String, Float>) {
+        val c = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = round(0xFF1E1A38.toInt())
+            setPadding(32, 28, 32, 28)
+        }
+        lines.forEach { text(it.first, it.second, c) }
+        box.addView(c, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 28 })
+    }
+
+    private fun button(t: String, color: Int = 0xFF7C5CFF.toInt(), run: () -> Unit) =
+        box.addView(Button(this).apply {
+            text = t; isAllCaps = false; setTextColor(-1); background = round(color)
+            setOnClickListener { run() }
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 24 })
+
+    private fun number(label: String, value: Int): EditText {
+        text(label, 14f)
+        return EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setText(value.toString()); setTextColor(-1); gravity = Gravity.CENTER
+            background = round(0xFF221E3D.toInt()); setPadding(32, 24, 32, 24)
+            box.addView(this)
+        }
+    }
+
+    private fun toggle(t: String, on: Boolean, change: (Boolean) -> Unit) =
+        box.addView(Switch(this).apply {
+            text = t; isChecked = on; setTextColor(-1); setPadding(8, 28, 8, 28)
+            setOnCheckedChangeListener { _, v -> change(v) }
+        })
+
+    private fun render() {
+        val y = scroll?.scrollY ?: 0
+        box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(40, 32, 40, 64) }
+        when (tab) { 0 -> home(); 1 -> stats(); else -> limits() }
+        val view = ScrollView(this).apply { addView(box) }
+        scroll = view
+        val bar = LinearLayout(this)
+        listOf("Home", "Stats", "Limits").forEachIndexed { i, name ->
+            bar.addView(Button(this).apply {
+                text = name; isAllCaps = false; setTextColor(-1)
+                background = round(if (i == tab) 0xFF7C5CFF.toInt() else 0xFF1E1A38.toInt())
+                setOnClickListener { tab = i; scroll = null; render() }
+            }, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(8, 8, 8, 8) })
+        }
+        setContentView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(0xFF120F24.toInt())
+            fitsSystemWindows = true
+            addView(view, LinearLayout.LayoutParams(-1, 0, 1f))
+            addView(bar)
+        })
+        view.post { view.scrollTo(0, y) }
+    }
+
+    private fun home() {
+        val hero = FrameLayout(this)
+        hero.addView(RingView(this, s.rot()), FrameLayout.LayoutParams(-1, -1))
+        hero.addView(BrainView(this).apply { level = s.rot() }, FrameLayout.LayoutParams(500, 500, Gravity.CENTER))
+        box.addView(hero, LinearLayout.LayoutParams(-1, 780))
+        text(s.mood(), 24f)
+        card("${s.count()} / ${s.dailyLimit + s.extra} reels" to 32f,
+            "${s.seconds() / 60} min today  •  Brain health ${100 - (s.rot() * 100).toInt()}%" to 15f)
+        val on = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+            ?.contains("$packageName/") == true
+        button(if (on) "● Counter is active" else "Turn on counter", if (on) 0xFF15803D.toInt() else 0xFFDC2626.toInt()) {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        }
+        button("Focus mode: block Reels for 30 min") {
+            s.focusUntil = System.currentTimeMillis() + 1_800_000
+            Toast.makeText(this, "Focus mode on", Toast.LENGTH_SHORT).show()
+        }
+        if (!s.strict) button("End break / focus") { s.breakUntil = 0L; s.focusUntil = 0L }
+        val tips = listOf("Drink some water.", "Stretch for one minute.", "Text a friend instead.",
+            "Read one page of a book.", "Look at something far away.")
+        card("Instead of scrolling" to 14f, tips[LocalDate.now().dayOfYear % tips.size] to 18f)
+    }
+
+    private fun stats() {
+        val days = (6L downTo 0L).map { LocalDate.now().minusDays(it).dayOfWeek.name.take(3) to s.count(it) }
+        text("Last 7 days", 24f)
+        box.addView(ChartView(this, days, s.dailyLimit), LinearLayout.LayoutParams(-1, 600))
+        card("Average ${days.sumOf { it.second } / 7} a day" to 20f,
+            "All time: ${s.total()} reels" to 16f, "Streak: ${s.streak()} days within limit" to 16f)
+        fun badge(name: String, got: Boolean) = (if (got) "🏆 $name" else "🔒 $name") to 16f
+        card("Badges" to 20f, badge("3 day streak", s.streak() >= 3), badge("7 day streak", s.streak() >= 7),
+            badge("30 day streak", s.streak() >= 30))
+        button("Share weekly report") {
+            val report = days.joinToString("\n") { "${it.first}: ${it.second} reels" }
+            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, report)
+            startActivity(Intent.createChooser(send, "Share report"))
+        }
+    }
+
+    private fun limits() {
+        if (s.strict) card("Strict mode is on until midnight" to 16f)
+        else listOf(Triple("Chill", 150, 50), Triple("Balanced", 60, 25), Triple("Monk", 20, 10)).forEach { (n, d, se) ->
+            button("$n: $d a day, $se a session") { s.dailyLimit = d; s.sessionLimit = se; s.warned = 0; render() }
+        }
+        val daily = number("Daily reel limit", s.dailyLimit)
+        val session = number("Reels per session", s.sessionLimit)
+        val minutes = number("Daily minutes limit", s.minuteLimit)
+        val rest = number("Break after a session (minutes)", s.cooldown)
+        val pause = number("Breathing pause every N reels (0 = off)", s.pauseEvery)
+        val from = number("Quiet hours start (0-23)", s.quietFrom)
+        val to = number("Quiet hours end (same as start = off)", s.quietTo)
+        button("Save") {
+            fun read(e: EditText, old: Int, range: IntRange) = e.text.toString().toIntOrNull()?.coerceIn(range) ?: old
+            fun limit(e: EditText, old: Int) = read(e, old, 1..10000).let { if (s.strict) minOf(it, old) else it }
+            s.dailyLimit = limit(daily, s.dailyLimit)
+            s.sessionLimit = limit(session, s.sessionLimit)
+            s.minuteLimit = limit(minutes, s.minuteLimit)
+            val r = read(rest, s.cooldown, 0..240)
+            s.cooldown = if (s.strict) maxOf(r, s.cooldown) else r
+            if (!s.strict) {
+                s.pauseEvery = read(pause, s.pauseEvery, 0..1000)
+                s.quietFrom = read(from, s.quietFrom, 0..23)
+                s.quietTo = read(to, s.quietTo, 0..23)
+            }
+            s.warned = 0
+            Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show()
+            render()
+        }
+        toggle("Floating brain", s.overlay) { s.overlay = it }
+        if (!s.strict) {
+            toggle("Block Reels at limit", s.block) { s.block = it }
+            button("Turn on strict mode for today", 0xFFDC2626.toInt()) {
+                s.strict = true; s.block = true; s.extra = 0; render()
+            }
+        }
+    }
+}
