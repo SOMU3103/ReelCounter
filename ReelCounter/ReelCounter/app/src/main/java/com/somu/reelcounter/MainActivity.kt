@@ -12,35 +12,60 @@ class MainActivity : Activity() {
 
     private fun render() {
         val s = Store(this)
+        fun round(color: Int) = android.graphics.drawable.GradientDrawable().apply {
+            setColor(color); cornerRadius = 48f
+        }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(48, 96, 48, 48)
+            setPadding(48, 96, 48, 96)
         }
         fun text(t: String, size: Float = 16f) =
-            box.addView(TextView(this).apply { text = t; textSize = size; setPadding(0, 16, 0, 8) })
+            box.addView(TextView(this).apply {
+                text = t; textSize = size; setTextColor(-1); setPadding(8, 20, 8, 8)
+                if (size > 18f) gravity = android.view.Gravity.CENTER
+            })
         fun button(t: String, run: () -> Unit) =
-            box.addView(Button(this).apply { text = t; setOnClickListener { run() } })
+            box.addView(Button(this).apply {
+                text = t; setTextColor(-1); background = round(0xFF7C5CFF.toInt())
+                setOnClickListener { run() }
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 24 })
         fun number(label: String, value: Int): EditText {
             text(label)
             return EditText(this).apply {
                 inputType = InputType.TYPE_CLASS_NUMBER
                 setText(value.toString())
+                setTextColor(-1)
+                background = round(0xFF221E3D.toInt())
+                setPadding(32, 24, 32, 24)
                 box.addView(this)
             }
         }
         fun toggle(t: String, on: Boolean, change: (Boolean) -> Unit) =
             box.addView(Switch(this).apply {
-                text = t; isChecked = on
+                text = t; isChecked = on; setTextColor(-1); setPadding(8, 24, 8, 24)
                 setOnCheckedChangeListener { _, v -> change(v) }
             })
 
+        box.addView(BrainView(this).apply { level = s.rot() }, LinearLayout.LayoutParams(-1, 600))
+        text(s.mood(), 24f)
         text("${s.count()} reels today", 34f)
+        box.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100; progress = (s.rot() * 100).toInt()
+        })
+        text("Brain health: ${100 - (s.rot() * 100).toInt()}%", 20f)
         text("${s.seconds() / 60} min watched")
         text("Streak: ${s.streak()} days within limit")
         if (s.strict) text("Strict mode is on until midnight. Limits can only be tightened.")
-        button("Enable counter (Accessibility settings)") {
+        val on = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+            ?.contains("$packageName/") == true
+        text(if (on) "● Counter is active" else "○ Counter is OFF. Turn it on below", 16f)
+        button(if (on) "Accessibility settings" else "Enable counter") {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
+        button("Focus mode: block Reels for 30 min") {
+            s.focusUntil = System.currentTimeMillis() + 1_800_000; render()
+        }
+        if (!s.strict) button("End break / focus") { s.breakUntil = 0L; s.focusUntil = 0L; render() }
         val daily = number("Daily reel limit", s.dailyLimit)
         val session = number("Reels per session", s.sessionLimit)
         val minutes = number("Daily minutes limit", s.minuteLimit)
@@ -85,6 +110,8 @@ class MainActivity : Activity() {
             val name = java.time.LocalDate.now().minusDays(i).dayOfWeek.name.take(3)
             text("$name  ${"█".repeat(s.count(i) * 15 / max)} ${s.count(i)} (${s.seconds(i) / 60}m)")
         }
-        setContentView(ScrollView(this).apply { addView(box) })
+        setContentView(ScrollView(this).apply {
+            setBackgroundColor(0xFF120F24.toInt()); addView(box)
+        })
     }
 }

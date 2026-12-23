@@ -37,5 +37,18 @@ class Store(c: Context) {
         while (n < 365 && count(n + 1L) in 1..dailyLimit) n++
         return n
     }
+    var breakUntil get() = p.getLong("break", 0L); set(v) = p.edit().putLong("break", v).apply()
+    var focusUntil get() = p.getLong("focus", 0L); set(v) = p.edit().putLong("focus", v).apply()
+    var warned get() = get("warn_" + day()); set(v) = set("warn_" + day(), v)
+
+    // 0 = fresh brain, 1 = fully lazy
+    fun rot() = (count().toFloat() / (dailyLimit + extra)).coerceIn(0f, 1f)
+    fun mood() = when {
+        rot() < 0.25f -> "Fresh and sharp"
+        rot() < 0.5f -> "Getting distracted"
+        rot() < 0.8f -> "Feeling lazy"
+        rot() < 1f -> "Brain is melting"
+        else -> "Fully fried. Go outside!"
+    }
     var extra get() = get("extra_" + day()); set(v) = set("extra_" + day(), v)
 }
