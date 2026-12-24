@@ -112,6 +112,7 @@ class ReelService : AccessibilityService() {
         if (card != null) return
         val reason = when {
             now < store.focusUntil -> "Focus mode: ${(store.focusUntil - now) / 60_000 + 1} min left"
+            store.inSchedule() -> "Focus time until ${store.clock(store.schedTo)}"
             store.isQuiet() -> "Quiet hours. Time to rest"
             now < store.breakUntil -> "Session limit hit. Break: ${(store.breakUntil - now) / 60_000 + 1} min left"
             store.count() > store.dailyLimit + store.extra -> "Daily reel limit crossed"
@@ -120,7 +121,7 @@ class ReelService : AccessibilityService() {
         }
         if (reason == null) {
             if (pendingPause) showCard("Take a breath. Still want to watch?", true)
-        } else if (store.block || now >= snoozeUntil) showCard(reason, false)
+        } else if (store.block || reason.startsWith("Focus") || now >= snoozeUntil) showCard(reason, false)
         pendingPause = false
     }
 
@@ -161,7 +162,7 @@ class ReelService : AccessibilityService() {
             go.text = "Breathe for 5 seconds..."
             handler.postDelayed({ go.isEnabled = true; go.text = "Continue" }, 5000)
         }
-        if (!pause && !store.block) button("Remind me in 5 min") {
+        if (!pause && !store.block && !reason.startsWith("Focus")) button("Remind me in 5 min") {
             snoozeUntil = System.currentTimeMillis() + 300_000; hideCard()
         }
         if (!store.strict && reason.startsWith("Daily reel")) button("Give me 5 more") {

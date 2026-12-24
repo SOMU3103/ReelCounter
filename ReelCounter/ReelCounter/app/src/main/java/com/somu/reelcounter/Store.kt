@@ -63,6 +63,22 @@ class Store(c: Context) {
     }
     fun deleteTemplate(name: String) = write(templates().apply { remove(name) })
 
+    fun focusTemplates() = org.json.JSONObject(p.getString("focus_templates", "{}") ?: "{}")
+    fun putFocus(old: String, name: String, v: List<Int>) = p.edit().putString("focus_templates",
+        focusTemplates().apply { remove(old); put(name, org.json.JSONArray(v)) }.toString()).apply()
+    fun deleteFocus(name: String) = p.edit().putString("focus_templates",
+        focusTemplates().apply { remove(name) }.toString()).apply()
+
+    var schedFrom get() = get("sched_from", -1); set(v) = set("sched_from", v)
+    var schedTo get() = get("sched_to", -1); set(v) = set("sched_to", v)
+    fun inSchedule(): Boolean {
+        val now = java.time.LocalTime.now().let { it.hour * 60 + it.minute }
+        return if (schedFrom < 0) false
+        else if (schedFrom <= schedTo) now >= schedFrom && now < schedTo
+        else now >= schedFrom || now < schedTo
+    }
+    fun clock(min: Int): String = "%d:%02d %s".format((min / 60 + 11) % 12 + 1, min % 60, if (min < 720) "AM" else "PM")
+
     fun isQuiet(): Boolean {
         val h = java.time.LocalTime.now().hour
         return if (quietFrom <= quietTo) h >= quietFrom && h < quietTo

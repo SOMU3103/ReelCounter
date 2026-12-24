@@ -15,9 +15,22 @@ class ReelWidget : AppWidgetProvider() {
         fun refresh(c: Context) {
             val s = Store(c)
             val v = RemoteViews(c.packageName, R.layout.widget)
-            v.setTextViewText(R.id.widget_text, "${s.count()} / ${s.dailyLimit + s.extra} reels\n" +
-                "${(s.dailyLimit + s.extra - s.count()).coerceAtLeast(0)} left  •  ${s.seconds() / 60} min")
-            v.setOnClickPendingIntent(R.id.widget_text, PendingIntent.getActivity(c, 0,
+            val limit = s.dailyLimit + s.extra
+            val now = System.currentTimeMillis()
+            v.setTextViewText(R.id.widget_count, "${s.count()} / $limit reels")
+            v.setProgressBar(R.id.widget_bar, 100, (s.rot() * 100).toInt(), false)
+            v.setTextViewText(R.id.widget_time,
+                "${(limit - s.count()).coerceAtLeast(0)} left  •  ${s.seconds() / 60} min  •  Brain ${100 - (s.rot() * 100).toInt()}%")
+            v.setTextViewText(R.id.widget_insta,
+                "Opens ${s.opens()}  •  Instagram ${s.igSeconds() / 60} min  •  Streak ${s.streak()}")
+            v.setTextViewText(R.id.widget_status, when {
+                !s.enabled -> "Limits are off"
+                now < s.focusUntil -> "Focus: ${(s.focusUntil - now) / 60_000 + 1} min left"
+                s.inSchedule() -> "Focus until ${s.clock(s.schedTo)}"
+                s.strict -> "Strict mode on"
+                else -> s.mood()
+            })
+            v.setOnClickPendingIntent(R.id.widget_root, PendingIntent.getActivity(c, 0,
                 Intent(c, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
             AppWidgetManager.getInstance(c).updateAppWidget(ComponentName(c, ReelWidget::class.java), v)
         }
