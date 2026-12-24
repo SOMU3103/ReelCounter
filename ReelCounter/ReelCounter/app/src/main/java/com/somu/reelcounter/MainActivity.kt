@@ -17,6 +17,11 @@ class MainActivity : Activity() {
     private lateinit var s: Store
     private lateinit var box: LinearLayout
 
+    override fun onPause() {
+        super.onPause()
+        Folder.sync(this)
+    }
+
     override fun onResume() {
         super.onResume()
         s = Store(this)
@@ -25,7 +30,52 @@ class MainActivity : Activity() {
         render()
     }
 
-    private fun round(color: Int) = GradientDrawable().apply { setColor(color); cornerRadius = 14 * resources.displayMetrics.density }
+    private fun round(color: Int) = GradientDrawable().apply {
+        cornerRadius = 20 * resources.displayMetrics.density
+        when (color) {
+            0xFF7C5CFF.toInt() -> {
+                orientation = GradientDrawable.Orientation.LEFT_RIGHT
+                colors = intArrayOf(0xFF7C3AED.toInt(), 0xFFDB2777.toInt())
+            }
+            0xFF1E1A38.toInt() -> { setColor(0x1FFFFFFF); setStroke(2, 0x33FFFFFF) }
+            else -> setColor(color)
+        }
+    }
+
+    private fun tiles(vararg items: Pair<String, String>) {
+        val row = LinearLayout(this)
+        items.forEach { (value, label) ->
+            val tile = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = round(0xFF1E1A38.toInt()); setPadding(0, dp(8), 0, dp(8))
+            }
+            text(value, 22f, tile)
+            text(label, 11f, tile)
+            row.addView(tile, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(4), 0, dp(4), 0) })
+        }
+        box.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+    }
+
+    private fun footer() {
+        val row = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            background = round(0xFF1E1A38.toInt())
+            setOnClickListener {
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/SOMU3103")))
+                } catch (e: android.content.ActivityNotFoundException) {
+                    Toast.makeText(this@MainActivity, "No browser found", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+        // shows res/drawable/github_logo.png once that file is added
+        val logo = resources.getIdentifier("github_logo", "drawable", packageName)
+        if (logo != 0) row.addView(android.widget.ImageView(this).apply { setImageResource(logo) },
+            LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(10) })
+        row.addView(TextView(this).apply { text = "By Somnath"; textSize = 15f; setTextColor(-1) })
+        box.addView(row, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(16) })
+    }
+
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     private fun text(t: String, size: Float = 16f, to: LinearLayout = box) =
@@ -85,10 +135,11 @@ class MainActivity : Activity() {
         val y = scroll?.scrollY ?: 0
         box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(40, 32, 40, 64) }
         when (tab) { 0 -> home(); 1 -> stats(); 2 -> limits(); else -> templates() }
+        footer()
         val view = ScrollView(this).apply { addView(box) }
         scroll = view
         val bar = LinearLayout(this)
-        listOf("Home", "Stats", "Limits", "Templates").forEachIndexed { i, name ->
+        listOf("⌂\nHome", "▥\nStats", "◷\nLimits", "❖\nTemplates").forEachIndexed { i, name ->
             bar.addView(Button(this).apply {
                 text = name; isAllCaps = false; setTextColor(-1); textSize = 12f; setPadding(0, 0, 0, 0)
                 background = round(if (i == tab) 0xFF7C5CFF.toInt() else 0xFF1E1A38.toInt())
@@ -97,7 +148,8 @@ class MainActivity : Activity() {
         }
         setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xFF120F24.toInt())
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF0B1026.toInt(), 0xFF2A1248.toInt(), 0xFF120F24.toInt()))
             fitsSystemWindows = true
             addView(view, LinearLayout.LayoutParams(-1, 0, 1f))
             addView(bar)
@@ -106,18 +158,24 @@ class MainActivity : Activity() {
     }
 
     private fun home() {
+        text("Reel Counter", 28f)
+        text("Scroll less. Live more.", 13f)
         val hero = FrameLayout(this)
         hero.addView(RingView(this, s.rot()), FrameLayout.LayoutParams(-1, -1))
-        hero.addView(BrainView(this).apply { level = s.rot() }, FrameLayout.LayoutParams(500, 500, Gravity.CENTER))
-        box.addView(hero, LinearLayout.LayoutParams(-1, 780))
+        hero.addView(BrainView(this).apply { level = s.rot() }, FrameLayout.LayoutParams(dp(180), dp(180), Gravity.CENTER))
+        box.addView(hero, LinearLayout.LayoutParams(-1, dp(280)))
         text(s.mood(), 24f)
-        card("${s.count()} / ${s.dailyLimit + s.extra} reels" to 32f,
-            "${s.seconds() / 60} min today  •  Brain health ${100 - (s.rot() * 100).toInt()}%" to 15f)
+        tiles("${s.count()}/${s.dailyLimit + s.extra}" to "Reels today",
+            "${s.seconds() / 60} min" to "Watch time",
+            "${100 - (s.rot() * 100).toInt()}%" to "Brain health")
+        tiles("${s.opens()}" to "Instagram opens", "${s.igSeconds() / 60} min" to "On Instagram",
+            "${s.streak()}" to "Day streak")
         val on = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
             ?.contains("$packageName/") == true
         button(if (on) "● Counter is active" else "Turn on counter", if (on) 0xFF15803D.toInt() else 0xFFDC2626.toInt()) {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
+        button("♥ Saved reels and backup") { startActivity(Intent(this, SavedActivity::class.java)) }
         master()
         button("Focus mode: block Reels for 30 min") {
             s.enabled = true
@@ -133,9 +191,14 @@ class MainActivity : Activity() {
     }
 
     private fun stats() {
-        val days = (6L downTo 0L).map { LocalDate.now().minusDays(it).dayOfWeek.name.take(3) to s.count(it) }
+        val days = (6L downTo 0L).map { LocalDate.now().minusDays(it).let { d -> "${d.dayOfWeek.name.take(3)} ${d.dayOfMonth}" } to s.count(it) }
         text("Last 7 days", 24f)
         box.addView(ChartView(this, days, s.dailyLimit), LinearLayout.LayoutParams(-1, 600))
+        card("Day by day" to 20f, *(0L..6L).map { ago ->
+            val d = LocalDate.now().minusDays(ago)
+            val name = if (ago == 0L) "Today" else "${d.dayOfWeek.name.take(3)} ${d.dayOfMonth}"
+            "$name: ${s.count(ago)} reels, ${s.opens(ago)} opens, ${s.igSeconds(ago) / 60} min on Instagram" to 14f
+        }.toTypedArray())
         card("Average ${days.sumOf { it.second } / 7} a day" to 20f,
             "All time: ${s.total()} reels" to 16f, "Streak: ${s.streak()} days within limit" to 16f)
         fun badge(name: String, got: Boolean) = (if (got) "🏆 $name" else "🔒 $name") to 16f

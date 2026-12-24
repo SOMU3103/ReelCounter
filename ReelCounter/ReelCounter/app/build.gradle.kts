@@ -18,3 +18,14 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
 }
+
+// same key on every build, so updates install over the old app
+android.signingConfigs.getByName("debug") {
+    val key = file("signing.keystore")
+    if (key.exists()) {
+        storeFile = key
+        storePassword = "android"
+        keyAlias = "androiddebugkey"
+        keyPassword = "android"
+    }
+}

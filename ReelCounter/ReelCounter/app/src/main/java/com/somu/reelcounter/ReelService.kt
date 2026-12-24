@@ -36,11 +36,32 @@ class ReelService : AccessibilityService() {
     private var pendingPause = false
     private var badgeX = 0
     private var badgeY = 300
+    private var igTick = 0L
+    private var igLast = 0L
+    private var igCarry = 0L
+
+    // time in the whole Instagram app, and how often it gets opened
+    private fun trackInstagram(inside: Boolean) {
+        if (!inside) { igTick = 0L; return }
+        val now = System.currentTimeMillis()
+        if (now - igLast > 30_000) {
+            store.addOpen()
+            if (store.enabled && store.opens() > 1) banner("Instagram opened ${store.opens()} times today")
+        }
+        if (igTick > 0 && now - igTick < 60_000) {
+            igCarry += now - igTick
+            store.addIgSeconds((igCarry / 1000).toInt())
+            igCarry %= 1000
+        }
+        igTick = now
+        igLast = now
+    }
 
     override fun onServiceConnected() { store = Store(this) }
 
     override fun onAccessibilityEvent(e: AccessibilityEvent) {
         val root = rootInActiveWindow ?: return
+        trackInstagram(root.packageName == IG)
         if (root.packageName != IG ||
             root.findAccessibilityNodeInfosByViewId(PAGER).none { it.isVisibleToUser }) { leave(); return }
 
@@ -171,6 +192,12 @@ class ReelService : AccessibilityService() {
                 background = pill(0x99000000.toInt())
                 addView(b, dp(60), dp(60))
                 addView(t)
+                addView(text("♥ Saved", 12f).apply {
+                    setOnClickListener {
+                        startActivity(android.content.Intent(this@ReelService, SavedActivity::class.java)
+                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
+                })
             }
             val lp = params(-2, -2).apply { gravity = Gravity.TOP or Gravity.END; x = badgeX; y = badgeY }
             var downX = 0f
@@ -194,7 +221,7 @@ class ReelService : AccessibilityService() {
     private fun hideBadge() { badge?.let { wm.removeView(it) }; badge = null }
     private fun hideCard() { card?.let { wm.removeView(it) }; card = null }
     private fun hideBanner() { banner?.let { wm.removeView(it) }; banner = null }
-    private fun leave() { inReels = false; pendingPause = false; hideBadge(); hideCard(); hideBanner() }
+    private fun leave() { if (inReels) Folder.sync(this); inReels = false; pendingPause = false; hideBadge(); hideCard() }
     override fun onInterrupt() {}
     override fun onDestroy() { leave(); super.onDestroy() }
 }

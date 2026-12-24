@@ -4,6 +4,7 @@ import android.content.Context
 import java.time.LocalDate
 
 class Store(c: Context) {
+    private val app = c.applicationContext
     private val p = c.getSharedPreferences("reels", Context.MODE_PRIVATE)
     private fun day(ago: Long = 0) = LocalDate.now().minusDays(ago).toString()
 
@@ -15,11 +16,17 @@ class Store(c: Context) {
     fun addReel() {
         set("count_" + day(), count() + 1)
         set("lim_" + day(), dailyLimit)
+        ReelWidget.refresh(app)
     }
     fun resetToday() {
         listOf("count_", "sec_", "extra_", "warn_").forEach { set(it + day(), 0) }
         breakUntil = 0L
+        ReelWidget.refresh(app)
     }
+    fun opens(ago: Long = 0) = get("opens_" + day(ago))
+    fun igSeconds(ago: Long = 0) = get("ig_" + day(ago))
+    fun addOpen() = set("opens_" + day(), opens() + 1)
+    fun addIgSeconds(s: Int) = set("ig_" + day(), igSeconds() + s)
     fun addSeconds(s: Int) = set("sec_" + day(), seconds() + s)
 
     var dailyLimit get() = get("daily", 100); set(v) = set("daily", v)

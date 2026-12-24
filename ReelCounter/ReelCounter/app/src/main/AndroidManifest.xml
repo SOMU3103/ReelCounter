@@ -13,5 +13,16 @@
             </intent-filter>
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/service" />
         </service>
+        <activity android:name=".SavedActivity" android:exported="true" android:label="Save reel">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+        <receiver android:name=".ReelWidget" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget" />
+        </receiver>
     </application>
 </manifest>
