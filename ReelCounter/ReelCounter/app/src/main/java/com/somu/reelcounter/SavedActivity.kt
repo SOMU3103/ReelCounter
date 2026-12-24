@@ -67,16 +67,24 @@ class SavedActivity : Activity() {
             text = t; textSize = size; setTextColor(-1); setPadding(8, 16, 8, 16)
         })
         fun button(t: String, run: () -> Unit) = box.addView(Button(this).apply {
-            text = t; isAllCaps = false; setOnClickListener { run() }
-        })
-        fun reel(n: String, url: String, fallback: String) {
-            button("▶ " + title(url, fallback)) {
-                try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-                catch (e: android.content.ActivityNotFoundException) { toast("Cannot open link") }
+            text = t; isAllCaps = false; setTextColor(-1); stateListAnimator = null
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFF1E1A38.toInt()); cornerRadius = 36f
             }
-            if (note(url).isNotEmpty()) label(note(url), 14f)
-            button("✎ Name and note") { edit(url) }
-            button("Remove from $n") { write(all().put(n, JSONArray(links(n) - url))); render() }
+            setOnClickListener { run() }
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 20 })
+        fun reel(n: String, url: String, fallback: String) {
+            button("▶ " + title(url, fallback) + if (note(url).isEmpty()) "" else "\n" + note(url)) {
+                AlertDialog.Builder(this).setTitle(title(url, fallback))
+                    .setItems(arrayOf("Open reel", "Name and note", "Remove")) { _, i ->
+                        when (i) {
+                            0 -> try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                                catch (e: android.content.ActivityNotFoundException) { toast("Cannot open link") }
+                            1 -> edit(url)
+                            else -> { write(all().put(n, JSONArray(links(n) - url))); render() }
+                        }
+                    }.show()
+            }
         }
         val name = open
         if (name == null) {
@@ -99,11 +107,8 @@ class SavedActivity : Activity() {
             } else {
                 if (names().isEmpty()) label("In Instagram, tap Share on a reel, then choose Reel Counter.", 15f)
                 names().forEach { n -> button("$n  •  ${links(n).size} reels") { open = n; render() } }
-                if (names().isNotEmpty()) button("Export all links (ZIP)") { export(null) }
-                label(if (Folder.chosen(this) == null) "Auto-save is OFF" else "Auto-save folder is set", 16f)
-                button("Choose auto-save folder") { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), 4) }
-                button("Back up everything") { pick(Intent.ACTION_CREATE_DOCUMENT, "application/json", 2) }
-                button("Restore backup or links ZIP") { pick(Intent.ACTION_OPEN_DOCUMENT, "*/*", 3) }
+                button("+ Add copied reel link") { paste() }
+                button("Backup and export") { tools() }
             }
         } else {
             label(name, 26f)
@@ -120,6 +125,26 @@ class SavedActivity : Activity() {
         setContentView(ScrollView(this).apply {
             setBackgroundColor(0xFF120F24.toInt()); fitsSystemWindows = true; addView(box)
         })
+    }
+
+    private fun paste() {
+        val clip = getSystemService(android.content.ClipboardManager::class.java).primaryClip
+        val copied = if (clip != null && clip.itemCount > 0) clip.getItemAt(0).coerceToText(this).toString() else ""
+        val url = Regex("https://(www\\.)?instagram\\.com/\\S+").find(copied)?.value
+        if (url == null) toast("Copy a reel link in Instagram first") else choose(url)
+    }
+
+    private fun tools() {
+        val auto = if (Folder.chosen(this) == null) "Choose auto-save folder" else "Change auto-save folder"
+        AlertDialog.Builder(this).setTitle("Backup and export")
+            .setItems(arrayOf(auto, "Back up now", "Restore", "Export links (ZIP)")) { _, i ->
+                when (i) {
+                    0 -> startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), 4)
+                    1 -> pick(Intent.ACTION_CREATE_DOCUMENT, "application/json", 2)
+                    2 -> pick(Intent.ACTION_OPEN_DOCUMENT, "*/*", 3)
+                    else -> export(null)
+                }
+            }.show()
     }
 
     private fun edit(url: String) {

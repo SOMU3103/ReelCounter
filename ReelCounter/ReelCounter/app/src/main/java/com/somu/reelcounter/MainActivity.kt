@@ -32,14 +32,7 @@ class MainActivity : Activity() {
 
     private fun round(color: Int) = GradientDrawable().apply {
         cornerRadius = 20 * resources.displayMetrics.density
-        when (color) {
-            0xFF7C5CFF.toInt() -> {
-                orientation = GradientDrawable.Orientation.LEFT_RIGHT
-                colors = intArrayOf(0xFF7C3AED.toInt(), 0xFFDB2777.toInt())
-            }
-            0xFF1E1A38.toInt() -> { setColor(0x1FFFFFFF); setStroke(2, 0x33FFFFFF) }
-            else -> setColor(color)
-        }
+        setColor(color)
     }
 
     private fun tiles(vararg items: Pair<String, String>) {
@@ -54,26 +47,6 @@ class MainActivity : Activity() {
             row.addView(tile, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(4), 0, dp(4), 0) })
         }
         box.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
-    }
-
-    private fun footer() {
-        val row = LinearLayout(this).apply {
-            gravity = Gravity.CENTER
-            background = round(0xFF1E1A38.toInt())
-            setOnClickListener {
-                try {
-                    startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/SOMU3103")))
-                } catch (e: android.content.ActivityNotFoundException) {
-                    Toast.makeText(this@MainActivity, "No browser found", Toast.LENGTH_SHORT).show()
-                }
-            }
-        }
-        // shows res/drawable/github_logo.png once that file is added
-        val logo = resources.getIdentifier("github_logo", "drawable", packageName)
-        if (logo != 0) row.addView(android.widget.ImageView(this).apply { setImageResource(logo) },
-            LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(10) })
-        row.addView(TextView(this).apply { text = "By Somnath"; textSize = 15f; setTextColor(-1) })
-        box.addView(row, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(16) })
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -135,7 +108,6 @@ class MainActivity : Activity() {
         val y = scroll?.scrollY ?: 0
         box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(40, 32, 40, 64) }
         when (tab) { 0 -> home(); 1 -> stats(); 2 -> limits(); else -> templates() }
-        footer()
         val view = ScrollView(this).apply { addView(box) }
         scroll = view
         val bar = LinearLayout(this)
@@ -148,8 +120,7 @@ class MainActivity : Activity() {
         }
         setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                intArrayOf(0xFF0B1026.toInt(), 0xFF2A1248.toInt(), 0xFF120F24.toInt()))
+            setBackgroundColor(0xFF120F24.toInt())
             fitsSystemWindows = true
             addView(view, LinearLayout.LayoutParams(-1, 0, 1f))
             addView(bar)
@@ -175,16 +146,16 @@ class MainActivity : Activity() {
         button(if (on) "● Counter is active" else "Turn on counter", if (on) 0xFF15803D.toInt() else 0xFFDC2626.toInt()) {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
-        button("♥ Saved reels and backup") { startActivity(Intent(this, SavedActivity::class.java)) }
-        master()
-        button("Focus mode: block Reels for 30 min") {
-            s.enabled = true
-            s.focusUntil = System.currentTimeMillis() + 1_800_000
-            Toast.makeText(this, "Focus mode on", Toast.LENGTH_SHORT).show()
-            render()
+        button("♥ Saved reels") { startActivity(Intent(this, SavedActivity::class.java)) }
+        val now = System.currentTimeMillis()
+        val paused = now < s.focusUntil || now < s.breakUntil
+        if (!paused) button("Focus for 30 min", 0xFF1E1A38.toInt()) {
+            s.enabled = true; s.focusUntil = System.currentTimeMillis() + 1_800_000; render()
+        } else if (!s.strict) button("End break / focus", 0xFF1E1A38.toInt()) {
+            s.breakUntil = 0L; s.focusUntil = 0L; render()
         }
-        if (!s.strict) button("End break / focus") { s.breakUntil = 0L; s.focusUntil = 0L
-            Toast.makeText(this, "Break and focus ended", Toast.LENGTH_SHORT).show() }
+        master()
+        text("Version 2.1", 11f)
         val tips = listOf("Drink some water.", "Stretch for one minute.", "Text a friend instead.",
             "Read one page of a book.", "Look at something far away.")
         card("Instead of scrolling" to 14f, tips[LocalDate.now().dayOfYear % tips.size] to 18f)
@@ -201,9 +172,6 @@ class MainActivity : Activity() {
         }.toTypedArray())
         card("Average ${days.sumOf { it.second } / 7} a day" to 20f,
             "All time: ${s.total()} reels" to 16f, "Streak: ${s.streak()} days within limit" to 16f)
-        fun badge(name: String, got: Boolean) = (if (got) "🏆 $name" else "🔒 $name") to 16f
-        card("Badges" to 20f, badge("3 day streak", s.streak() >= 3), badge("7 day streak", s.streak() >= 7),
-            badge("30 day streak", s.streak() >= 30))
         button("Share weekly report") {
             val report = days.joinToString("\n") { "${it.first}: ${it.second} reels" }
             val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, report)
@@ -245,20 +213,23 @@ class MainActivity : Activity() {
         text("My templates", 24f)
         button("+ Create template", 0xFF15803D.toInt()) { open("") }
         val all = s.templates()
-        all.keys().asSequence().toList().sorted().forEach { n ->
-            val a = all.getJSONArray(n)
-            card(n to 20f, "${a.getInt(0)} reels a day  •  ${a.getInt(1)} a session  •  ${a.getInt(2)} min" to 14f)
+        text("Tap a name to use it", 12f)
+        val mine = all.keys().asSequence().filter { it !in s.defaults }.sorted().toList()
+        (s.defaults.keys + mine).forEach { n ->
             val row = LinearLayout(this)
-            fun action(t: String, color: Int, run: () -> Unit) = row.addView(Button(this).apply {
-                text = t; isAllCaps = false; setTextColor(-1); background = round(color); stateListAnimator = null
-                setOnClickListener { run() }
-            }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { setMargins(dp(4), dp(4), dp(4), dp(4)) })
-            action("Use", 0xFF7C5CFF.toInt()) { use(n) }
-            action("Edit", 0xFF2A2550.toInt()) { open(n) }
-            action("Delete", 0xFFDC2626.toInt()) {
+            fun action(t: String, color: Int, weight: Float, run: (() -> Unit)?) = row.addView(Button(this).apply {
+                text = t; isAllCaps = false; setTextColor(-1); textSize = 13f; stateListAnimator = null
+                maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+                setPadding(dp(4), 0, dp(4), 0); background = round(color)
+                if (run == null) visibility = android.view.View.INVISIBLE
+                if (run != null) setOnClickListener { run() }
+            }, LinearLayout.LayoutParams(0, dp(48), weight).apply { setMargins(dp(3), 0, dp(3), 0) })
+            action(n, 0xFF7C5CFF.toInt(), 2f) { use(n) }
+            action("Edit", 0xFF2A2550.toInt(), 1f) { open(n) }
+            action("Delete", 0xFFDC2626.toInt(), 1f, if (n in s.defaults) null else ({
                 confirm("Delete $n?", "This template will be removed.") { s.deleteTemplate(n) }
-            }
-            (box.getChildAt(box.childCount - 1) as LinearLayout).addView(row)
+            }))
+            box.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         }
     }
 
@@ -266,9 +237,10 @@ class MainActivity : Activity() {
         val v = if (old.isEmpty()) listOf(60, 25, 60, 10, 20, 0, 0, 1)
             else s.templates().getJSONArray(old).let { a -> List(8) { a.getInt(it) } }
         text(if (old.isEmpty()) "New template" else "Edit template", 24f)
-        text("Template name", 14f)
+        text("Template name (up to 20 characters)", 14f)
         val name = EditText(this).apply {
-            setText(old); isSingleLine = true; setTextColor(-1); gravity = Gravity.CENTER
+            filters = arrayOf(android.text.InputFilter.LengthFilter(20))
+            setText(old); isSingleLine = true; isEnabled = old !in s.defaults; setTextColor(-1); gravity = Gravity.CENTER
             background = round(0xFF221E3D.toInt()); setPadding(32, 24, 32, 24)
             box.addView(this)
         }
@@ -295,48 +267,19 @@ class MainActivity : Activity() {
 
     private fun limits() {
         text("Your limits", 24f)
-        master()
-        button("Templates ▾") { pickTemplate() }
+        card("${s.dailyLimit} reels a day  •  ${s.sessionLimit} a session" to 16f)
         if (s.strict) {
             card("Strict mode is on until midnight" to 16f)
             button("Turn off strict mode", 0xFFDC2626.toInt()) {
                 confirm("Turn off strict mode?", "You will be able to loosen your limits again.") { s.strict = false }
             }
-        } else listOf(Triple("Chill", 150, 50), Triple("Balanced", 60, 25), Triple("Monk", 20, 10)).forEach { (n, d, se) ->
-            button("$n: $d a day, $se a session") { s.dailyLimit = d; s.sessionLimit = se; s.warned = 0; render() }
-        }
-        val daily = number("Daily reel limit", s.dailyLimit)
-        val session = number("Reels per session", s.sessionLimit)
-        val minutes = number("Daily minutes limit", s.minuteLimit)
-        val rest = number("Break after a session (minutes)", s.cooldown)
-        val pause = number("Breathing pause every N reels (0 = off)", s.pauseEvery)
-        val from = number("Quiet hours start (0-23)", s.quietFrom)
-        val to = number("Quiet hours end (same as start = off)", s.quietTo)
-        fun save() {
-            fun read(e: EditText, old: Int, range: IntRange) = e.text.toString().toIntOrNull()?.coerceIn(range) ?: old
-            fun limit(e: EditText, old: Int) = read(e, old, 1..10000).let { if (s.strict) minOf(it, old) else it }
-            s.dailyLimit = limit(daily, s.dailyLimit)
-            s.sessionLimit = limit(session, s.sessionLimit)
-            s.minuteLimit = limit(minutes, s.minuteLimit)
-            val r = read(rest, s.cooldown, 0..240)
-            s.cooldown = if (s.strict) maxOf(r, s.cooldown) else r
-            if (!s.strict) {
-                s.pauseEvery = read(pause, s.pauseEvery, 0..1000)
-                s.quietFrom = read(from, s.quietFrom, 0..23)
-                s.quietTo = read(to, s.quietTo, 0..23)
-            }
-            s.warned = 0
-        }
-        button("Save limits") { save(); Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show(); render() }
-        toggle("Floating brain", s.overlay) { s.overlay = it }
-        if (!s.strict) {
-            toggle("Block Reels at limit", s.block) { s.block = it }
+        } else {
+            s.defaults.keys.forEach { n -> button(n) { use(n) } }
+            button("Templates ▾", 0xFF1E1A38.toInt()) { pickTemplate() }
             button("Turn on strict mode for today", 0xFFDC2626.toInt()) {
                 s.enabled = true; s.strict = true; s.block = true; s.extra = 0; render()
             }
-            button("Reset today's count", 0xFF1E1A38.toInt()) {
-                confirm("Reset today?", "Today's reels and watch time go back to zero.") { s.resetToday() }
-            }
         }
+        toggle("Floating brain", s.overlay) { s.overlay = it }
     }
 }

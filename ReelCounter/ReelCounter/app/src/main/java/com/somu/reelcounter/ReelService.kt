@@ -192,7 +192,9 @@ class ReelService : AccessibilityService() {
                 background = pill(0x99000000.toInt())
                 addView(b, dp(60), dp(60))
                 addView(t)
-                addView(text("♥ Saved", 12f).apply {
+                addView(text("♥ Saved", 13f).apply {
+                    background = pill(0xFF7C5CFF.toInt())
+                    setPadding(dp(12), dp(8), dp(12), dp(8))
                     setOnClickListener {
                         startActivity(android.content.Intent(this@ReelService, SavedActivity::class.java)
                             .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))

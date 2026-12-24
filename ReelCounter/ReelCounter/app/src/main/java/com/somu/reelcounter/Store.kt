@@ -42,7 +42,13 @@ class Store(c: Context) {
     // master switch: off = count only, never warn or block
     var enabled get() = get("enabled", 1) == 1; set(v) = set("enabled", if (v) 1 else 0)
 
-    fun templates() = org.json.JSONObject(p.getString("templates", "{}") ?: "{}")
+    val defaults = linkedMapOf(
+        "Chill" to listOf(150, 50, 120, 5, 0, 0, 0, 1),
+        "Balanced" to listOf(60, 25, 60, 10, 20, 0, 0, 1),
+        "Monk" to listOf(20, 10, 20, 30, 5, 0, 0, 1))
+    fun templates() = org.json.JSONObject(p.getString("templates", "{}") ?: "{}").also { t ->
+        defaults.forEach { (n, v) -> if (!t.has(n)) t.put(n, org.json.JSONArray(v)) }
+    }
     private fun write(t: org.json.JSONObject) = p.edit().putString("templates", t.toString()).apply()
     fun saveTemplate(name: String) = write(templates().put(name, org.json.JSONArray(listOf(
         dailyLimit, sessionLimit, minuteLimit, cooldown, pauseEvery, quietFrom, quietTo, if (block) 1 else 0))))
