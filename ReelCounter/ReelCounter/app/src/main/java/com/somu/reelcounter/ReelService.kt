@@ -192,14 +192,6 @@ class ReelService : AccessibilityService() {
                 background = pill(0x99000000.toInt())
                 addView(b, dp(60), dp(60))
                 addView(t)
-                addView(text("♥ Saved", 13f).apply {
-                    background = pill(0xFF7C5CFF.toInt())
-                    setPadding(dp(12), dp(8), dp(12), dp(8))
-                    setOnClickListener {
-                        startActivity(android.content.Intent(this@ReelService, SavedActivity::class.java)
-                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-                    }
-                })
             }
             val lp = params(-2, -2).apply { gravity = Gravity.TOP or Gravity.END; x = badgeX; y = badgeY }
             var downX = 0f
@@ -223,7 +215,7 @@ class ReelService : AccessibilityService() {
     private fun hideBadge() { badge?.let { wm.removeView(it) }; badge = null }
     private fun hideCard() { card?.let { wm.removeView(it) }; card = null }
     private fun hideBanner() { banner?.let { wm.removeView(it) }; banner = null }
-    private fun leave() { if (inReels) Folder.sync(this); inReels = false; pendingPause = false; hideBadge(); hideCard() }
+    private fun leave() { if (inReels) ReelWidget.refresh(this); inReels = false; pendingPause = false; hideBadge(); hideCard() }
     override fun onInterrupt() {}
     override fun onDestroy() { leave(); super.onDestroy() }
 }

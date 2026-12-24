@@ -15,7 +15,8 @@ class ReelWidget : AppWidgetProvider() {
         fun refresh(c: Context) {
             val s = Store(c)
             val v = RemoteViews(c.packageName, R.layout.widget)
-            v.setTextViewText(R.id.widget_text, "${s.count()} / ${s.dailyLimit + s.extra}\nreels today")
+            v.setTextViewText(R.id.widget_text, "${s.count()} / ${s.dailyLimit + s.extra} reels\n" +
+                "${(s.dailyLimit + s.extra - s.count()).coerceAtLeast(0)} left  •  ${s.seconds() / 60} min")
             v.setOnClickPendingIntent(R.id.widget_text, PendingIntent.getActivity(c, 0,
                 Intent(c, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
             AppWidgetManager.getInstance(c).updateAppWidget(ComponentName(c, ReelWidget::class.java), v)

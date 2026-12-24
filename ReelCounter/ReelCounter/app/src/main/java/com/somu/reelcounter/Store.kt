@@ -59,6 +59,7 @@ class Store(c: Context) {
         dailyLimit = a.getInt(0); sessionLimit = a.getInt(1); minuteLimit = a.getInt(2); cooldown = a.getInt(3)
         pauseEvery = a.getInt(4); quietFrom = a.getInt(5); quietTo = a.getInt(6); block = a.getInt(7) == 1
         warned = 0; breakUntil = 0L; enabled = true
+        ReelWidget.refresh(app)
     }
     fun deleteTemplate(name: String) = write(templates().apply { remove(name) })
 

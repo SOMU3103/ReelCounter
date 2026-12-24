@@ -17,11 +17,6 @@ class MainActivity : Activity() {
     private lateinit var s: Store
     private lateinit var box: LinearLayout
 
-    override fun onPause() {
-        super.onPause()
-        Folder.sync(this)
-    }
-
     override fun onResume() {
         super.onResume()
         s = Store(this)
@@ -146,7 +141,6 @@ class MainActivity : Activity() {
         button(if (on) "● Counter is active" else "Turn on counter", if (on) 0xFF15803D.toInt() else 0xFFDC2626.toInt()) {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
-        button("♥ Saved reels") { startActivity(Intent(this, SavedActivity::class.java)) }
         val now = System.currentTimeMillis()
         val paused = now < s.focusUntil || now < s.breakUntil
         if (!paused) button("Focus for 30 min", 0xFF1E1A38.toInt()) {
@@ -155,7 +149,7 @@ class MainActivity : Activity() {
             s.breakUntil = 0L; s.focusUntil = 0L; render()
         }
         master()
-        text("Version 2.1", 11f)
+        text("Version 2.2", 11f)
         val tips = listOf("Drink some water.", "Stretch for one minute.", "Text a friend instead.",
             "Read one page of a book.", "Look at something far away.")
         card("Instead of scrolling" to 14f, tips[LocalDate.now().dayOfYear % tips.size] to 18f)
@@ -274,12 +268,17 @@ class MainActivity : Activity() {
                 confirm("Turn off strict mode?", "You will be able to loosen your limits again.") { s.strict = false }
             }
         } else {
-            s.defaults.keys.forEach { n -> button(n) { use(n) } }
-            button("Templates ▾", 0xFF1E1A38.toInt()) { pickTemplate() }
+            button("Templates ▾") { pickTemplate() }
             button("Turn on strict mode for today", 0xFFDC2626.toInt()) {
                 s.enabled = true; s.strict = true; s.block = true; s.extra = 0; render()
             }
         }
         toggle("Floating brain", s.overlay) { s.overlay = it }
+        button("Add widget to home screen", 0xFF1E1A38.toInt()) {
+            val manager = getSystemService(android.appwidget.AppWidgetManager::class.java)
+            if (manager.isRequestPinAppWidgetSupported)
+                manager.requestPinAppWidget(android.content.ComponentName(this, ReelWidget::class.java), null, null)
+            else Toast.makeText(this, "Long-press your home screen and choose Widgets", Toast.LENGTH_LONG).show()
+        }
     }
 }
